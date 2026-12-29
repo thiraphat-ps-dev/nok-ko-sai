@@ -42,6 +42,7 @@ header{display:flex;gap:18px;align-items:flex-start;padding:16px 22px 8px}.tx{fl
 .slot{cursor:pointer}.slot:focus{outline:0}.slot:focus-visible .c,.slot:hover .c{stroke:#fff}.dim{opacity:.35;pointer-events:none}.face{display:none}.set .face{display:block}.set .c{r:12px}.pop{animation:pop .22s}@keyframes pop{40%{transform:scale(1.6)}}
 .cell{fill:transparent;cursor:pointer}.cell:hover{fill:rgba(255,255,255,.28)}.cur{fill:rgba(255,255,255,.3)}
 
+#opt{display:flex;gap:8px;flex:none}#opt[hidden]{display:none}#opt .btn{background:transparent;box-shadow:inset 0 0 0 2px var(--ink);padding-inline:14px}#aid[aria-pressed=true]{background:#fff!important}.far{opacity:.35}.still{animation:none}.hint .c{stroke:#fff;stroke-width:5;animation:gh .7s infinite alternate}
 /* instruments */
 .ctl{max-width:1000px;margin:0 auto;display:flex;flex-direction:column;gap:12px;align-items:center;user-select:none;-webkit-user-select:none}.blow{font-size:22px;padding:16px 60px;touch-action:none}.blow.on{background:#fff}.blow.tip{box-shadow:0 0 0 5px #fff}
 #pad small{display:block;font-size:14px;font-weight:600;opacity:.75;line-height:1.3}

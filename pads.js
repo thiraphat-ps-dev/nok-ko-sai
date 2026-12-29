@@ -20,14 +20,14 @@ function notePad(html, map, cls) {
   pad = { plan: (m) => [Object.keys(map).find((c) => map[c] === m)], key: (c, d) => { if (map[c] === undefined) return false; play(map[c], d); return true; }, tip: (m) => $$('#pad [data-m]').forEach((k) => k.classList.toggle('tip', +k.dataset.m === m)) };
 }
 /* set the fingers first, then blow or bow */
-function setPad(html, { keys, act, pitch, wrong, todo }) {
+function setPad(html, { keys, act, pitch, wrong, todo, verb = 'เป่า' }) {
   $('#pad').innerHTML = html; let tip = null, stop = null, m = null; const b = $('#blow');
   const mark = () => { $$('#pad .tip').forEach((e) => e.classList.remove('tip')); if (tip === null) return; const t = todo(tip); t.length ? t.forEach((c) => $(`#pad [data-c="${c}"]`)?.classList.add('tip')) : b.classList.add('tip'); };
   const set = (c) => { act(c); mark(); };
   const blow = (d) => { b.classList.toggle('on', d); if (d) { if (m !== null) return; m = pitch(); if (m === null) { chirp(false); say(wrong); return; } stop = voice(m); S?.key?.(m, true); } else { stop?.(); stop = null; if (m !== null) { const x = m; m = null; S?.key?.(x, false); } } };
   $$('#pad [data-c]').forEach((e) => (e.onclick = () => { e.blur(); set(e.dataset.c); }));
   b.onpointerdown = (e) => { e.preventDefault(); b.setPointerCapture?.(e.pointerId); blow(true); }; b.onpointerup = b.onpointercancel = () => blow(false); b.onclick = (e) => { if (e.detail === 0) { blow(true); setTimeout(() => blow(false), 300); } };
-  pad = { plan: (x) => [...todo(x).map((c) => Object.keys(keys).find((k) => keys[k] === c)), 'Space'], tip: (x) => { tip = x ?? null; mark(); }, key: (c, d) => { if (c === 'Space') { blow(d); return true; } if (keys[c] === undefined) return false; if (d) set(keys[c]); return true; } };
+  pad = { auto: save.aid, verb: `${touch ? 'ปุ่ม' : 'เว้นวรรค'}เพื่อ${verb}`, plan: (x) => [...todo(x).map((c) => Object.keys(keys).find((k) => keys[k] === c)), 'Space'], tip: (x) => { tip = x ?? null; if (save.aid && tip !== null) todo(tip).forEach(act); mark(); }, key: (c, d) => { if (c === 'Space') { blow(d); return true; } if (keys[c] === undefined) return false; if (d) set(keys[c]); return true; } };
 }
 const cap = (t) => `<small>${t}</small>`;
 const PADS = {
@@ -49,7 +49,7 @@ const PADS = {
     let s = 1, f = 0, dir = 0; const draw = () => $$('#pad .spot').forEach((e) => e.classList.toggle('sel', e.dataset.c === `${s}${f}`)), codes = [['Digit1', 'Digit2', 'Digit3', 'Digit4'], ['KeyQ', 'KeyW', 'KeyE', 'KeyR'], ['KeyA', 'KeyS', 'KeyD', 'KeyF'], ['KeyZ', 'KeyX', 'KeyC', 'KeyV']], keys = {};
     [3, 2, 1, 0].forEach((st, r) => codes[r].forEach((c, k) => (keys[c] = `${st}${k}`)));
     setPad(`<div class="ctl"><div class="neck">${[3, 2, 1, 0].map((st, r) => `<div class="str" style="--w:${5 - st}px"><b>${BOWED[st].name}</b>${[0, 1, 2, 3].map((k) => `<button class="spot" data-c="${st}${k}" aria-label="สาย${BOWED[st].name} ${k ? 'นิ้ว ' + k : 'สายเปล่า'}"><i>${k || 'เปล่า'}</i>${cap(codes[r][k].slice(-1))}</button>`).join('')}</div>`).join('')}</div><button class="btn go blow bow" id="blow">สีคันชัก<kbd>เว้นวรรค</kbd></button></div>`,
-      { keys, act: (c) => { s = +c[0]; f = +c[1]; draw(); }, pitch: () => { dir = 1 - dir; $('#blow').classList.toggle('up', !!dir); return BOWED[s].open + STOP[f]; }, wrong: '', todo: (m) => { const w = need.violin(m).join(''); return w === `${s}${f}` ? [] : [w]; } }); draw();
+      { keys, act: (c) => { s = +c[0]; f = +c[1]; draw(); }, pitch: () => { dir = 1 - dir; $('#blow').classList.toggle('up', !!dir); return BOWED[s].open + STOP[f]; }, wrong: '', verb: 'สี', todo: (m) => { const w = need.violin(m).join(''); return w === `${s}${f}` ? [] : [w]; } }); draw();
   },
   harmonica() {
     const B = [60, 64, 67, 72], D = [62, 65, 69, 71], map = {}; ['Digit4', 'Digit5', 'Digit6', 'Digit7'].forEach((c, i) => (map[c] = B[i])); ['KeyR', 'KeyT', 'KeyY', 'KeyU'].forEach((c, i) => (map[c] = D[i]));
@@ -62,20 +62,20 @@ const PADS = {
 
 /* ---------- drums and ching: first one bird at a time, then in time ---------- */
 function beat(o) {
-  const kit = KITS[o.kit], X = (i) => 300 + i * 100, G = o.grid, total = G.flat().length; let col = -1, got = new Set(), miss = 0, c = null, phase = 'learn', hits = new Set(), shown = -1;
+  const kit = KITS[o.kit], X = (i) => 300 + i * 100, G = o.grid, total = G.flat().length; let col = -1, got = new Set(), miss = 0, c = null, phase = 'learn', hits = new Set(), shown = -1; const aid = save.aid, bpm = o.bpm * (aid ? 0.75 : 1);
   const bird = (k, i, cls) => at(X(i), yOf(kit[k].step, X(i)), birdSVG(kit[k].step, 0.5, { cls }), `data-h="${k}-${i}"`);
   sheet({ lines: [X(4) - 50] }); look(300); say(o.msg);
   $('#pad').innerHTML = `<div class="kit">${kit.map((q, k) => `<button class="drum d-${o.kit}${k}" data-d="${k}"><span>${drumArt(o.kit, k)}</span><b>${q.name}</b><em>${q.real}</em>${cap(q.cap)}</button>`).join('')}</div>`;
   const next = () => { do col++; while (col < 8 && !G[col].length); got = new Set(); miss = 0; if (col >= 8) return ready(); show(); };
-  const show = () => { look(X(col)); const left = G[col].filter((k) => !got.has(k)); $('#now').innerHTML = left.map((k) => bird(k, col, 'ghost')).join(''); $$('#pad .drum').forEach((e, k) => e.classList.toggle('tip', left.includes(k) && (col < 3 || miss > 0))); };
+  const show = () => { look(X(col)); const left = G[col].filter((k) => !got.has(k)); $('#now').innerHTML = left.map((k) => bird(k, col, 'ghost')).join(''); $$('#pad .drum').forEach((e, k) => e.classList.toggle('tip', left.includes(k) && (aid || col < 3 || miss > 0))); };
   const ready = () => { $('#now').innerHTML = ''; $$('#pad .tip').forEach((e) => e.classList.remove('tip')); chirp(); phase = 'wait'; say('ครบแล้ว ทีนี้เล่นให้ทันจังหวะ ฟังนำหนึ่งรอบ แล้วเล่นสองรอบ'); acts([['พร้อมแล้ว', go, 'main']]); };
   const tune = o.tune?.split(' ').map((l) => MIDI[LETTERS.indexOf(l)]);
-  const go = () => { phase = 'play'; hits = new Set(); acts([]); c = clock(o.bpm, (s, T) => { if (s > 23) return; const i = s % 8; if (i % 2 === 0) tick(T, i === 0); if (tune) VOICES.ranat(tune[i], T); if (s < 8) G[i].forEach((k) => kitSound(o.kit, k, T)); soon(T, () => { $('#now').innerHTML = `<rect class="cur" x="${X(i) - 50}" y="110" width="100" height="330" rx="10"/>`; look(X(i)); if (i === 0) say(['ฟังก่อน', 'เล่นเลย รอบแรก', 'รอบสุดท้าย'][s / 8]); }); });
-    later(() => { phase = 'done'; const n = hits.size, all = total * 2; if (n >= all * 0.6) { L.miss += all - n; chirp(); say(`ตรงจังหวะ ${n} จาก ${all} ผ่านแล้ว`); acts([['ไปต่อ', nextStep, 'main'], ['อีกรอบ', go, 'alt', 'KeyR']]); } else { say(`ตรงจังหวะ ${n} จาก ${all} ต้องได้ ${Math.ceil(all * 0.6)} ลองนับ 1 และ 2 และ ไปด้วย`); acts([['ลองใหม่', go, 'main']]); } $('#now').innerHTML = ''; }, 120 + (24.4 * 30000) / o.bpm); };
+  const go = () => { phase = 'play'; hits = new Set(); acts([]); c = clock(bpm, (s, T) => { if (s > 23) return; if (aid) soon(T - 12 / bpm, () => $$('#pad .drum').forEach((e, k) => e.classList.toggle('tip', G[s % 8].includes(k)))); const i = s % 8; if (i % 2 === 0) tick(T, i === 0); if (tune) VOICES.ranat(tune[i], T); if (s < 8) G[i].forEach((k) => kitSound(o.kit, k, T)); soon(T, () => { $('#now').innerHTML = `<rect class="cur" x="${X(i) - 50}" y="110" width="100" height="330" rx="10"/>`; look(X(i)); if (i === 0) say(['ฟังก่อน', 'เล่นเลย รอบแรก', 'รอบสุดท้าย'][s / 8]); }); });
+    later(() => { phase = 'done'; const n = hits.size, all = total * 2; $$('#pad .tip').forEach((e) => e.classList.remove('tip')); if (aid || n >= all * 0.6) { if (!aid) L.miss += all - n; chirp(); say(`ตรงจังหวะ ${n} จาก ${all} ${n >= all * 0.6 ? 'ดีมาก' : 'ไปต่อได้เลย หรือจะลองอีกรอบก็ได้'}`); acts([['ไปต่อ', nextStep, 'main'], ['อีกรอบ', go, 'alt', 'KeyR']]); } else { say(`ตรงจังหวะ ${n} จาก ${all} ต้องได้ ${Math.ceil(all * 0.6)} ลองนับ 1 และ 2 และ ไปด้วย`); acts([['ลองใหม่', go, 'main']]); } $('#now').innerHTML = ''; }, 120 + (24.4 * 30000) / bpm); };
   const hit = (k) => {
     const e = $(`#pad [data-d="${k}"]`); e.classList.add('on'); setTimeout(() => e.classList.remove('on'), 110); kitSound(o.kit, k);
     if (phase === 'learn') { if (!G[col].includes(k)) { if (!miss) L.miss++; miss++; $('#oops').innerHTML = at(X(col), yOf(kit[k].step, X(col)), birdSVG(kit[k].step, 0.5, { cls: 'drop' })); say(`ช่องนี้คือ${G[col].map((x) => kit[x].name).join('กับ')} ไม่ใช่${kit[k].name}`); return show(); } if (got.has(k)) return; got.add(k); $('#birds').insertAdjacentHTML('beforeend', bird(k, col, 'fly')); return got.size === G[col].length ? next() : show(); }
-    if (phase === 'play') { const t = c.at() - (ac.outputLatency || 0) * (o.bpm / 30), s = Math.round(t); if (s < 8 || s > 23 || Math.abs(t - s) > 0.42 || !G[s % 8].includes(k)) return; hits.add(`${s}-${k}`); const b = $(`#birds [data-h="${k}-${s % 8}"] .b`); if (b) { b.setAttribute('class', 'b'); b.getBoundingClientRect(); b.setAttribute('class', 'b sing'); } }
+    if (phase === 'play') { const t = c.at() - (ac.outputLatency || 0) * (bpm / 30), s = Math.round(t); if (s < 8 || s > 23 || Math.abs(t - s) > 0.42 || !G[s % 8].includes(k)) return; hits.add(`${s}-${k}`); const b = $(`#birds [data-h="${k}-${s % 8}"] .b`); if (b) { b.setAttribute('class', 'b'); b.getBoundingClientRect(); b.setAttribute('class', 'b sing'); } }
   };
   $$('#pad .drum').forEach((e) => { e.onpointerdown = (ev) => { ev.preventDefault(); hit(+e.dataset.d); }; e.onclick = (ev) => { if (ev.detail === 0) hit(+e.dataset.d); }; });
   pad = { key: (code, d) => { const k = kit.findIndex((q) => q.key === code); if (k < 0) return false; if (d) hit(k); return true; } };
@@ -124,8 +124,8 @@ function fret(o) {
   $('#spots').innerHTML = B.I.open.flatMap((_, s) => [1, 2, 3].map((f) => `<rect class="cell" role="button" tabindex="0" aria-label="สาย ${B.I.names[s]} ช่อง ${f}" data-s="${s}" data-f="${f}" x="${NUT + (f - 1) * FW}" y="${B.y(s) - 25}" width="${FW}" height="50"/>`)).join('');
   $$('.cell').forEach((e) => { const go = () => place(+e.dataset.s, +e.dataset.f); e.onclick = () => { e.blur(); go(); }; e.onkeydown = (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); ev.stopPropagation(); go(); } }; });
   $('#st').onclick = () => { $('#st').blur(); st(); }; dragStrum(B, (s) => held()[s].fret, done);
-  pad = { key: (c, d) => { if (c === 'Space') { if (d) st(); return true; } const m = c.match(/^Digit([1-4])$/), q = m && left().find((x) => x.finger === +m[1]); if (!m) return false; if (d && q) place(q.s, q.fret); return true; } };
-  S = { todo: () => (wait ? [] : left().length ? ['Digit' + left()[0].finger] : ['Space']) }; acts([]); say(`${o.msg} แตะที่วงประ หรือกดเลขนิ้วบนคีย์บอร์ด`); show();
+  pad = { key: (c, d) => { if (c === 'Space') { if (d) { const q = save.aid && !wait && left()[0]; q ? place(q.s, q.fret) : st(); } return true; } const m = c.match(/^Digit([1-4])$/), q = m && left().find((x) => x.finger === +m[1]); if (!m) return false; if (d && q) place(q.s, q.fret); return true; } };
+  S = { todo: () => (wait ? [] : left().length ? ['Digit' + left()[0].finger] : ['Space']) }; acts([]); say(save.aid ? (touch ? 'แตะที่วงประทีละวง แล้วกดดีด' : 'กดเว้นวรรคเพื่อวางนิ้วทีละตัว วางครบแล้วกดอีกทีเพื่อดีด') : `${o.msg} แตะที่วงประ หรือกดเลขนิ้วบนคีย์บอร์ด`); show();
 }
 function jam(o) {
   const B = board(o.on); let cur = 0, target = -1, c = null, over = false; const ok = new Set(), X = (f) => NUT + (f - 0.5) * FW;
@@ -134,9 +134,9 @@ function jam(o) {
   const judge = () => { if (!c || target < 0) return; if (cur !== target) return say(`ห้องนี้คอร์ด ${o.list[target]}`); if (!ok.has(cur)) { ok.add(cur); say(ok.size < 4 ? `ทันแล้ว ได้ ${ok.size} จาก 4 คอร์ด` : 'ครบสี่คอร์ด เล่นต่อได้เรื่อย ๆ หรือไปต่อก็ได้'); draw(); if (ok.size === 4 && !over) { over = true; chirp(); acts([['ไปต่อ', nextStep, 'main']]); } } };
   const st = () => { strumAll(B, shapeOf(B.I, o.list[cur])); judge(); }, pick = (i) => { cur = i; draw(); };
   $$('.chd').forEach((e) => (e.onclick = () => { e.blur(); pick(+e.dataset.k); })); $('#st').onclick = () => { $('#st').blur(); st(); }; dragStrum(B, (s) => shapeOf(B.I, o.list[cur])[s].fret, judge);
-  const go = () => { acts([]); c = clock(o.bpm, (s, T) => { const i = s % 8; if (i % 4 === 0) drum(0, T); if (i % 4 === 2) noise(T, 0.1, 0.14, 1800, 'bandpass'); drum(2, T); if (s < 8) { if (i % 2 === 0) soon(T, () => say(`เตรียมตัว ${i / 2 + 1}`)); } else if (i === 0) soon(T, () => { target = Math.floor(s / 8 - 1) % 4; if (!over) say(`คอร์ด ${o.list[target]}`); draw(); }); }); };
+  const go = () => { acts([]); c = clock(o.bpm * (save.aid ? 0.8 : 1), (s, T) => { const i = s % 8; if (i % 4 === 0) drum(0, T); if (i % 4 === 2) noise(T, 0.1, 0.14, 1800, 'bandpass'); drum(2, T); if (s < 8) { if (i % 2 === 0) soon(T, () => say(`เตรียมตัว ${i / 2 + 1}`)); } else if (i === 0) soon(T, () => { target = Math.floor(s / 8 - 1) % 4; if (save.aid) cur = target; if (!over) say(`คอร์ด ${o.list[target]}`); draw(); }); }); };
   pad = { key: (code, d) => { if (code === 'Space') { if (d) st(); return true; } const m = code.match(/^Digit([1-4])$/); if (!m) return false; if (d) pick(m[1] - 1); return true; } };
-  S = { todo: () => (target < 0 || ok.has(target) ? [] : cur === target ? ['Space'] : ['Digit' + (target + 1)]) }; say(o.msg); acts([['เริ่ม', go, 'main']]); draw();
+  S = { todo: () => (target < 0 || ok.has(target) ? [] : cur === target ? ['Space'] : ['Digit' + (target + 1)]) }; say(save.aid ? 'นิ้วเปลี่ยนคอร์ดให้เอง ดีดตามเพลงอย่างเดียว ดีดกี่ทีก็ได้' : o.msg); acts([['เริ่ม', go, 'main']]); draw();
 }
 
 /* ---------- pictures for the home page ---------- */

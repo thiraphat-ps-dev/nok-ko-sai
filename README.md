@@ -13,6 +13,8 @@
 7. Chords: C, F, G and Am
 8. Write your own tune and send it as a link
 
+A helper is on by default: it labels every note with the key to press, sets the fingers on the khlui, trumpet, violin and guitar chords, slows the beat, and never blocks the way. Switch it off for a challenge, or skip any step.
+
 A wrong key drops a bird and says which way to move. Play with the computer keyboard (`A` to `;`, black keys on the row above), a mouse, or a finger. `Enter` continues, `R` repeats, `Esc` goes home.
 
 ## Ten instruments, each played its own way
