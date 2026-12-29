@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>นกเกาะสาย เรียนดนตรีจากศูนย์</title>
+<meta name="description" content="สายไฟห้าเส้นคือบรรทัดห้าเส้น นกแต่ละตัวคือโน้ต เรียนอ่านโน้ต จังหวะ คอร์ด และแต่งเพลงเองได้ใน 8 บท ไม่ต้องมีเครื่องดนตรี">
+<meta name="theme-color" content="#a9dcea">
+<meta property="og:title" content="นกเกาะสาย เรียนดนตรีจากศูนย์">
+<meta property="og:description" content="สายไฟคือบรรทัดห้าเส้น นกคือโน้ต เล่นได้เลยในเบราว์เซอร์ 8 บท">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://thiraphat-ps-dev.github.io/nok-ko-sai/">
+<meta property="og:image" content="https://thiraphat-ps-dev.github.io/nok-ko-sai/og.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%23a9dcea'/%3E%3Cpath d='M66 66V18' stroke='%23f0525e' stroke-width='9' stroke-linecap='round'/%3E%3Cellipse cx='44' cy='68' rx='28' ry='20' transform='rotate(-20 44 68)' fill='%23f0525e'/%3E%3Cpath d='M20 70L2 76l17 7z' fill='%231b2145'/%3E%3Ccircle cx='33' cy='64' r='8' fill='%23fff'/%3E%3Ccircle cx='31' cy='64' r='4' fill='%231b2145'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=K2D:wght@400;600;800&family=Noto+Music&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="home"></div>
+<div id="play" hidden>
+  <header><button class="btn alt" id="back">กลับ</button><div class="tx"><h2 id="ttl"></h2><p id="msg" aria-live="polite"></p></div><div id="acts"></div></header>
+  <div id="dots" aria-hidden="true"></div>
+  <div id="scene"><svg id="s" role="img" aria-label="สายไฟห้าเส้นกับนก"></svg></div>
+  <div id="pad"></div>
+</div>
+<div id="card" hidden></div>
+<noscript>เว็บนี้ต้องเปิด JavaScript ถึงจะมีเสียง</noscript>
+<script src="content.js"></script><script src="audio.js"></script><script src="art.js"></script><script src="app.js"></script>
+</body>
+</html>
