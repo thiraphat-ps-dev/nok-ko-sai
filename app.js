@@ -2,9 +2,13 @@ const $ = (q, r = document) => r.querySelector(q), $$ = (q, r = document) => [..
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
+/* the course is numbered 0-7, instruments go by name */
+const lesson = (i) => (Object.hasOwn(LESSONS, i) && i !== 'length' ? LESSONS[i] : null) || INSTRUMENTS.find((x) => x.id === i);
+const courseDone = () => LESSONS.filter((_, i) => save.done[i] !== undefined).length;
+
 /* ---------- save: done[lesson] = fewest fallen birds, tune = 16 characters ---------- */
 const KEY = 'nok-ko-sai'; let save = { v: 1, done: {}, tune: '' };
-try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.v === 1) { for (const k in s.done) if (LESSONS[k] && s.done[k] >= 0) save.done[k] = Math.round(Number(s.done[k])); if (/^[0-6]{16}$/.test(s.tune)) save.tune = s.tune; } } catch {}
+try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.v === 1) { for (const k in s.done) if (lesson(k) && s.done[k] >= 0) save.done[k] = Math.round(Number(s.done[k])); if (/^[0-6]{16}$/.test(s.tune)) save.tune = s.tune; } } catch {}
 const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch {} };
 
 /* ---------- notes ---------- */
@@ -23,7 +27,7 @@ let S = null; // the running step: { key(midi, down), space(), ... }
 let timers = [], loops = [];
 const later = (fn, ms) => timers.push(setTimeout(fn, ms));
 const every = (fn, ms) => loops.push(setInterval(fn, ms));
-function clear() { const sc = $('#scene'); sc.onpointerdown = sc.onpointermove = sc.onpointerup = sc.onpointercancel = sc.onpointerleave = null; timers.forEach(clearTimeout); loops.forEach(clearInterval); timers = []; loops = []; hush(); S = null; }
+function clear() { const sc = $('#scene'); sc.onpointerdown = sc.onpointermove = sc.onpointerup = sc.onpointercancel = sc.onpointerleave = null; timers.forEach(clearTimeout); loops.forEach(clearInterval); timers = []; loops = []; hush(); S = null; pad = null; }
 const say = (h) => ($('#msg').innerHTML = h);
 /* buttons in the header: [label, fn, kind, key] */
 function acts(list) { $('#acts').innerHTML = list.map(([l, , k = 'alt', key], i) => `<button class="btn ${k === 'main' ? 'go' : k}" ${k === 'main' ? 'data-main' : ''} data-a="${i}" ${key ? `data-key="${key}"` : ''}>${l}${k === 'main' ? '<kbd>Enter</kbd>' : key ? `<kbd>${key.replace('Key', '')}</kbd>` : ''}</button>`).join(''); $$('#acts button').forEach((b) => (b.onclick = () => { b.blur(); list[+b.dataset.a][1](); })); }
@@ -41,7 +45,9 @@ const look = (x) => { want = x; $('#pup')?.setAttribute('transform', `translate(
 /* ---------- piano ---------- */
 const WHITE = ['KeyA', 'KeyS', 'KeyD', 'KeyF', 'KeyG', 'KeyH', 'KeyJ', 'KeyK', 'KeyL', 'Semicolon'], BLACK = { 0: 'KeyW', 1: 'KeyE', 3: 'KeyT', 4: 'KeyY', 5: 'KeyU', 7: 'KeyO', 8: 'KeyP' };
 const PC = {}; WHITE.forEach((c, i) => (PC[c] = MIDI[i])); Object.entries(BLACK).forEach(([i, c]) => (PC[c] = MIDI[i] + 1));
-function piano({ keys = 8, black = false } = LESSONS[L.i]) {
+/* the piano, or whatever instrument this lesson is about */
+function hands() { const p = PADS[L.i]; if (p) p(); else piano(); }
+function piano({ keys = 8, black = false } = lesson(L.i)) {
   $('#pad').innerHTML = `<div class="piano">${Array.from({ length: keys }, (_, i) => `<button class="w" data-m="${MIDI[i]}" style="--c:${COLORS[i]}">${NAMES[i]}<small>${WHITE[i] === 'Semicolon' ? ';' : WHITE[i][3]}</small></button>`).join('')}
     ${black ? Object.entries(BLACK).filter(([i]) => +i < keys - 1).map(([i, c]) => `<button class="bk" data-m="${MIDI[i] + 1}" aria-label="${NAMES[i]} ชาร์ป" style="--c:${COLORS[i]};left:calc(${((+i + 1) * 100) / keys}% - ${31 / keys}%);width:${62 / keys}%">${c[3]}</button>`).join('') : ''}</div>`;
   const held = new Map(), p = $('.piano');
@@ -50,28 +56,28 @@ function piano({ keys = 8, black = false } = LESSONS[L.i]) {
   p.onclick = (e) => { if (e.detail === 0) { const k = e.target.closest('[data-m]'); if (k) { press(+k.dataset.m, true); setTimeout(() => press(+k.dataset.m, false), 150); } } };
 }
 function press(m, down) { const k = $(`[data-m="${m}"]`); if (!k) return; k.classList.toggle('on', down); if (down) sing(m); S?.key?.(m, down); }
-const tip = (m) => { $$('.tip').forEach((e) => e.classList.remove('tip')); if (m) $(`[data-m="${m}"]`)?.classList.add('tip'); };
+const tip = (m) => { if (pad) return pad.tip(m); $$('.tip').forEach((e) => e.classList.remove('tip')); if (m) $(`[data-m="${m}"]`)?.classList.add('tip'); };
 
 /* ---------- lesson flow ---------- */
 function openLesson(i) {
-  clear(); L = { i, step: -1, miss: 0 }; const l = LESSONS[i]; showPlay(); scrollTo(0, 0); cam = null; want = 270; vh = [400, 560];
+  clear(); L = { i, step: -1, miss: 0 }; const l = lesson(i), nth = LESSONS.indexOf(l); voice = VOICES[i] || sing; showPlay(); scrollTo(0, 0); cam = null; want = 270; vh = [400, 560];
   $('#ttl').textContent = l.title; $('#s').innerHTML = streetSVG(); $('#pad').innerHTML = ''; say(''); acts([]); dots();
-  card(`<div class="in"><p class="sub">บทที่ ${i + 1} จาก ${LESSONS.length}</p><h2>${l.title}</h2><p>${l.intro}</p><div class="a"><button class="btn go" data-main>เริ่มเลย<kbd>Enter</kbd></button></div></div>`);
+  card(`<div class="in"><p class="sub">${nth < 0 ? 'เครื่องดนตรีในซอย' : `บทที่ ${nth + 1} จาก ${LESSONS.length}`}</p>${nth < 0 ? `<div class="pic">${iconSVG(i)}</div>` : ''}<h2>${l.title}</h2><p>${l.intro}</p><div class="a"><button class="btn go" data-main>เริ่มเลย<kbd>Enter</kbd></button></div></div>`);
   $('#card [data-main]').onclick = () => { audio(); closeCard(); nextStep(); };
 }
-const dots = () => ($('#dots').innerHTML = LESSONS[L.i].steps.map((_, k) => `<i class="${k <= L.step ? 'on' : ''}"></i>`).join(''));
-function nextStep() { clear(); L.step++; const s = LESSONS[L.i].steps[L.step]; if (!s) return finish(); dots(); runStep(s); }
-function runStep(s) { clear(); $('#ttl').textContent = s.name || LESSONS[L.i].title; vh = [400, 560]; ({ ear, song, wheel, tap, chord, compose })[s.type](s); }
+const dots = () => ($('#dots').innerHTML = lesson(L.i).steps.map((_, k) => `<i class="${k <= L.step ? 'on' : ''}"></i>`).join(''));
+function nextStep() { clear(); L.step++; const s = lesson(L.i).steps[L.step]; if (!s) return finish(); dots(); runStep(s); }
+function runStep(s) { clear(); $('#ttl').textContent = s.name || lesson(L.i).title; vh = [400, 560]; ({ ear, song, wheel, tap, chord, compose, beat, open: openStrings, fret, jam })[s.type](s); }
 function card(h) { $('#card').innerHTML = `<div class="sheet" role="dialog" aria-modal="true">${h}</div>`; $('#card').hidden = false; $('#card [data-main]')?.focus({ preventScroll: true }); }
 const closeCard = () => { $('#card').hidden = true; $('#card').innerHTML = ''; };
 /* only one street exists at a time: its groups are found by id */
 function showPlay() { $('#home').hidden = true; $('#home').innerHTML = ''; $('#play').hidden = false; }
 function finish() {
-  const { i, miss } = L, l = LESSONS[i], first = save.done[i] === undefined; if (first || miss < save.done[i]) save.done[i] = miss; store(); chirp();
-  const n = i + 1 < LESSONS.length, all = Object.keys(save.done).length === LESSONS.length;
-  card(`<svg viewBox="0 110 1200 330" aria-hidden="true">${homeBirds(i)}</svg><div class="in"><h2>${miss ? `นกร่วง ${miss} ตัว แต่กลับมาครบ` : 'ไม่มีนกร่วงเลย'}</h2><p>${l.end}</p>${all && first ? '<p><b>ครบแปดตัวแล้ว กลับไปหน้าแรกแล้วลองให้ทั้งฝูงร้องไล่กันดู</b></p>' : ''}
-    <div class="a"><button class="btn go" data-main>${n ? `บทต่อไป ${LESSONS[i + 1].title}` : 'กลับหน้าแรก'}<kbd>Enter</kbd></button><button class="btn alt" data-key="KeyR" id="again">เล่นอีกรอบ<kbd>R</kbd></button>${n ? '<button class="btn alt" id="hm">หน้าแรก</button>' : ''}</div></div>`);
-  $('#card [data-main]').onclick = () => (n ? openLesson(i + 1) : home()); $('#again').onclick = () => openLesson(i); if (n) $('#hm').onclick = home;
+  const { i, miss } = L, l = lesson(i), first = save.done[i] === undefined; if (first || miss < save.done[i]) save.done[i] = miss; store(); chirp();
+  const list = LESSONS[i] ? LESSONS.map((_, k) => k) : INSTRUMENTS.map((x) => x.id), n = list[list.indexOf(i) + 1], more = n !== undefined, all = LESSONS[i] && courseDone() === LESSONS.length;
+  card(`${LESSONS[i] ? `<svg viewBox="0 110 1200 330" aria-hidden="true">${homeBirds(i)}</svg>` : `<div class="pic">${iconSVG(i)}</div>`}<div class="in"><h2>${miss ? `นกร่วง ${miss} ตัว แต่กลับมาครบ` : 'ไม่มีนกร่วงเลย'}</h2><p>${l.end}</p>${all && first ? '<p><b>ครบแปดตัวแล้ว กลับไปหน้าแรกแล้วลองให้ทั้งฝูงร้องไล่กันดู</b></p>' : ''}
+    <div class="a"><button class="btn go" data-main>${more ? `ต่อไป ${lesson(n).title}` : 'กลับหน้าแรก'}<kbd>Enter</kbd></button><button class="btn alt" data-key="KeyR" id="again">เล่นอีกรอบ<kbd>R</kbd></button>${more ? '<button class="btn alt" id="hm">หน้าแรก</button>' : ''}</div></div>`);
+  $('#card [data-main]').onclick = () => (more ? openLesson(n) : home()); $('#again').onclick = () => openLesson(i); if (more) $('#hm').onclick = home;
 }
 
 /* ---------- song: birds land one by one ---------- */
@@ -80,25 +86,25 @@ function sheet(P) { $('#s').innerHTML = streetSVG(); $('#bars').innerHTML = P.li
 /* play the tune with the birds hopping; returns its length in ms */
 function perform(P, o, backing) {
   const q = 60 / (o.bpm || 108), T0 = now() + 0.15, hop = $$('#birds .b');
-  P.notes.forEach((n, i) => { sing(n.midi, T0 + n.t * q, n.beats * q); later(() => { const b = hop[i]; if (!b) return; b.setAttribute('class', 'b'); b.getBoundingClientRect(); b.setAttribute('class', 'b sing'); look(n.x); }, 150 + n.t * q * 1000); });
-  if (backing) P.bars.forEach((t, k) => { const c = o.chords[k], len = ((P.bars[k + 1] ?? P.total) - t) * q; if (!c) return; CHORDS[c].split(' ').forEach((l) => pad(MIDI[LETTERS.indexOf(l)] - 12, T0 + t * q, Math.max(len, 1))); for (let b = 0; b < len / q; b += 2) drum(3, T0 + (t + b) * q, BASS[c]); });
+  P.notes.forEach((n, i) => { voice(n.midi, T0 + n.t * q, n.beats * q * 0.94); later(() => { const b = hop[i]; if (!b) return; b.setAttribute('class', 'b'); b.getBoundingClientRect(); b.setAttribute('class', 'b sing'); look(n.x); }, 150 + n.t * q * 1000); });
+  if (backing) P.bars.forEach((t, k) => { const c = o.chords[k], len = ((P.bars[k + 1] ?? P.total) - t) * q; if (!c) return; CHORDS[c].split(' ').forEach((l) => hum(MIDI[LETTERS.indexOf(l)] - 12, T0 + t * q, Math.max(len, 1))); for (let b = 0; b < len / q; b += 2) drum(3, T0 + (t + b) * q, BASS[c]); });
   return 150 + P.total * q * 1000;
 }
 function song(o) {
-  const P = parse(o.notes), blind = o.blind; let pos = 0, miss = 0, playing = false, hold = null; sheet(P); piano(); say(o.msg);
+  const P = parse(o.notes), blind = o.blind; let pos = 0, miss = 0, playing = false, hold = null; sheet(P); hands(); say(o.msg);
   const demo = () => { if (playing) return; playing = true; tip(); $('#now').innerHTML = ''; if (!blind) $('#birds').innerHTML = P.notes.map((n) => put(n)).join(''); say(blind ? 'ฟังให้ดี' : 'ดูว่านกตัวไหนร้องตอนไหน'); later(() => { playing = false; pos = 0; $('#birds').innerHTML = ''; say(o.msg); next(); }, perform(P, o) + 350); };
-  const btn = () => acts([[blind ? 'ฟังอีกที' : 'ฟังก่อน', demo, 'alt', 'KeyR']]);
+  const btn = () => acts([[blind ? 'ฟังอีกที' : 'ฟังก่อน', demo, 'alt', L.i === 'violin' || L.i === 'harmonica' ? '' : 'KeyR']]);
   const next = () => {
     tip(); const n = P.notes[pos]; look(n.x);
     if (blind && miss < 2) $('#now').innerHTML = `<text class="ghost" x="${n.x}" y="${yOf(5, n.x)}" text-anchor="middle" font-size="72" font-weight="800" fill="${INK}">?</text>`;
-    else { $('#now').innerHTML = put(n, 'ghost') + (o.hold ? `<rect x="${n.x - 26}" y="470" width="52" height="12" rx="6" fill="#fff"/><rect id="bar" x="${n.x - 26}" y="470" width="0" height="12" rx="6" fill="#ffd23f"/>` : ''); if (miss > 1 || (!pos && !blind)) tip(n.midi); }
+    else { $('#now').innerHTML = put(n, 'ghost') + (o.hold ? `<rect x="${n.x - 26}" y="470" width="52" height="12" rx="6" fill="#fff"/><rect id="bar" x="${n.x - 26}" y="470" width="0" height="12" rx="6" fill="#ffd23f"/>` : ''); if (o.help || miss > 1 || (!pos && !blind)) tip(n.midi); }
   };
   const land = (n) => { $('#birds').insertAdjacentHTML('beforeend', put(n, 'fly')); pos++; miss = 0; if (pos < P.notes.length) { const m = P.notes[pos]; if (!o.hold && !blind) say(m.midi === n.midi ? 'ตัวต่อไปเกาะที่เดิม เสียงเดิม' : m.midi > n.midi ? 'ตัวต่อไปเกาะสูงขึ้น เสียงสูงขึ้น' : 'ตัวต่อไปเกาะต่ำลง เสียงต่ำลง'); return next(); }
     $('#now').innerHTML = ''; tip(); playing = true; later(chirp, 250);
     if (!o.chords) { say(blind ? 'หูดีมาก จับได้ครบ' : 'เกาะครบแล้ว'); return later(nextStep, 1300); }
-    say(`ครบฝูงแล้ว ฟัง ${o.name} ที่คุณเล่น มีวงมาช่วยด้วย`); acts([['ไปต่อ', nextStep, 'main'], ['เล่นท่อนนี้อีก', () => runStep(o), 'alt', 'KeyR']]); later(() => { perform(P, o, true); }, 900); };
+    say(`ครบฝูงแล้ว ฟัง ${o.name} ที่คุณเล่น${o.chords.some(Boolean) ? ' มีวงมาช่วยด้วย' : ''}`); acts([['ไปต่อ', nextStep, 'main'], ['เล่นท่อนนี้อีก', () => runStep(o), 'alt', 'KeyR']]); later(() => { perform(P, o, true); }, 900); };
   const fall = (m) => { const n = P.notes[pos], i = MIDI.indexOf(m), step = i >= 0 ? i : MIDI.indexOf(m - 1); if (!miss) L.miss++; miss++; $('#oops').innerHTML = at(n.x, yOf(step, n.x), birdSVG(step, 1, { sharp: i < 0, cls: 'drop' })); const d = Math.abs(m - n.midi);
-    say(`นั่น ${nameOf({ step, sharp: i < 0 })} นกเกาะผิดที่เลยร่วง ${blind ? '' : d === 1 ? 'ใกล้มาก ' : ''}ลองขยับไปทาง${m > n.midi ? 'ซ้าย ให้ต่ำลง' : 'ขวา ให้สูงขึ้น'}${blind && miss > 1 ? ' เปิดไฟให้ดูตัวนี้หนึ่งตัว' : ''}`); next(); };
+    say(`นั่น ${nameOf({ step, sharp: i < 0 })} นกเกาะผิดที่เลยร่วง ${blind ? '' : d === 1 ? 'ใกล้มาก ' : ''}${pad ? `ต้องเป็น ${nameOf(n)} ซึ่ง${m > n.midi ? 'ต่ำกว่า' : 'สูงกว่า'}` : `ลองขยับไปทาง${m > n.midi ? 'ซ้าย ให้ต่ำลง' : 'ขวา ให้สูงขึ้น'}`}${blind && miss > 1 ? ' เปิดไฟให้ดูตัวนี้หนึ่งตัว' : ''}`); next(); };
   S = {
     want: () => (playing || pos >= P.notes.length ? null : P.notes[pos]),
     key(m, down) {
@@ -134,7 +140,7 @@ function wheel() {
   $('#pad').innerHTML = `<div class="row">${RINGS.map((q, k) => `<div class="ring" id="r${k}"><svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="21" fill="${INK}"/><polygon points="${poly(q.want, 16, 22, 22)}" fill="none" stroke="${q.color}" stroke-width="3.5" stroke-linejoin="round"/></svg><div>${q.name}<span>${q.goal}</span></div></div>`).join('')}</div>`;
   const draw = () => RINGS.forEach((q, k) => { $('#p' + k).setAttribute('points', poly(on[k], RAD[k])); $('#g' + k).setAttribute('class', lv < 4 && k > lv ? 'dim' : ''); $('#r' + k).className = `ring${k < lv ? ' ok' : k === lv ? ' on' : ''}`; $$(`.slot[data-k="${k}"]`).forEach((e) => { const y = on[k].has(+e.dataset.i); e.setAttribute('class', `slot${y ? ' set' : ''}`); e.setAttribute('aria-pressed', y); $('.c', e).setAttribute('fill', y ? q.color : INK); }); });
   const start = () => { c = clock(112, (s, T) => { const i = s % 8, ch = BAND[Math.floor(s / 8) % 4]; RINGS.forEach((_, k) => { if (!on[k].has(i)) return; drum(k, T, BASS[ch]); soon(T, () => { const e = $(`.slot[data-k="${k}"][data-i="${i}"] .dot`); if (e) { e.setAttribute('class', 'dot'); e.getBoundingClientRect(); e.setAttribute('class', 'dot pop'); } }); });
-    if (lv === 4) { if (i === 0 || i === 3) CHORDS[ch].split(' ').forEach((l) => pad(MIDI[LETTERS.indexOf(l)], T, 0.6)); if (!i) soon(T, () => $('#mid') && ($('#mid').textContent = ch)); } else if (i % 2 === 0) osc(i ? 900 : 1350, T, 0.04, 0.05, 'square'); }); };
+    if (lv === 4) { if (i === 0 || i === 3) CHORDS[ch].split(' ').forEach((l) => hum(MIDI[LETTERS.indexOf(l)], T, 0.6)); if (!i) soon(T, () => $('#mid') && ($('#mid').textContent = ch)); } else if (i % 2 === 0) osc(i ? 900 : 1350, T, 0.04, 0.05, 'square'); }); };
   const tap = (k, i) => {
     if (lv < 4 && k !== lv) return; const s = on[k], q = RINGS[k]; s.has(i) ? s.delete(i) : s.add(i); if (!c) start();
     if (lv < 4) { if (s.size === q.want.length && q.want.every((x) => s.has(x))) { lv++; chirp(); if (lv < 4) say(RINGS[lv].text); else { say('ได้บีตเต็มวงแล้ว คอร์ดเข้ามาเล่นด้วย ทีนี้ย้ายจุดไหนก็ได้ ลองทำรูปอื่นแล้วฟังว่าเพลงเปลี่ยนไปยังไง'); acts([['ไปต่อ', nextStep, 'main']]); } }
@@ -187,7 +193,7 @@ function compose(o) {
   sc.onpointerup = sc.onpointercancel = sc.onpointerleave = () => (from = null);
   const draw = (fly) => { $('#birds').innerHTML = tune.map((s, i) => (s === null ? '' : ledge(s, X(i)) + at(X(i), yOf(s, X(i)), birdSVG(s, 0.5, { cls: i === fly ? 'fly' : '' }), `data-b="${i}"`))).join(''); const n = tune.filter((s) => s !== null).length; if (!o.tune) { save.tune = n ? packTune(tune) : ''; store(); } acts(n >= 4 ? [[o.tune ? 'ไปหน้าแรก' : 'เสร็จแล้ว', o.tune ? home : nextStep, 'main']] : o.tune ? [['ไปหน้าแรก', home, 'main']] : []); };
   const stop = () => { loops.forEach(clearInterval); loops = []; hush(); c = null; $('#cur').setAttribute('x', -999); $('#pl').innerHTML = 'เล่น<kbd>เว้นวรรค</kbd>'; };
-  const play = () => { if (c) return stop(); $('#pl').innerHTML = 'หยุด<kbd>เว้นวรรค</kbd>'; c = clock(104, (s, T) => { const i = s % 16, ch = BAND[Math.floor(s / 4) % 4]; if (tune[i] !== null) sing(MIDI[tune[i]], T, 0.4); RINGS.forEach((q, k) => { if (k < 3 ? q.want.includes(i % 8) : i % 4 === 0) drum(k, T, BASS[ch]); }); if (i % 4 === 0) CHORDS[ch].split(' ').forEach((l) => pad(MIDI[LETTERS.indexOf(l)] - 12, T, 1)); soon(T, () => { if (!c) return; $('#cur').setAttribute('x', X(i) - 26); look(X(i)); const b = $(`[data-b="${i}"] .b`); if (b) { b.setAttribute('class', 'b'); b.getBoundingClientRect(); b.setAttribute('class', 'b sing'); } }); }); };
+  const play = () => { if (c) return stop(); $('#pl').innerHTML = 'หยุด<kbd>เว้นวรรค</kbd>'; c = clock(104, (s, T) => { const i = s % 16, ch = BAND[Math.floor(s / 4) % 4]; if (tune[i] !== null) sing(MIDI[tune[i]], T, 0.4); RINGS.forEach((q, k) => { if (k < 3 ? q.want.includes(i % 8) : i % 4 === 0) drum(k, T, BASS[ch]); }); if (i % 4 === 0) CHORDS[ch].split(' ').forEach((l) => hum(MIDI[LETTERS.indexOf(l)] - 12, T, 1)); soon(T, () => { if (!c) return; $('#cur').setAttribute('x', X(i) - 26); look(X(i)); const b = $(`[data-b="${i}"] .b`); if (b) { b.setAttribute('class', 'b'); b.getBoundingClientRect(); b.setAttribute('class', 'b sing'); } }); }); };
   const set = (i, s) => { tune[i] = tune[i] === s ? null : s; if (tune[i] !== null && !c) sing(MIDI[s]); draw(i); };
   $$('.cell').forEach((e) => { const i = +e.dataset.i, s = +e.dataset.s; e.onclick = () => { e.blur(); if (!dragged) set(i, s); }; e.onkeydown = (ev) => { const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[ev.key]; if (ev.key === 'Enter') { ev.preventDefault(); ev.stopPropagation(); set(i, s); } else if (d) { ev.preventDefault(); $(`.cell[data-i="${i + d[0]}"][data-s="${PENTA[PENTA.indexOf(s) + d[1]]}"]`)?.focus(); } }; });
   $('#pl').onclick = play; $('#clr').onclick = () => { tune = Array(16).fill(null); draw(); };
@@ -202,11 +208,11 @@ const HX = (i) => 300 + i * 106;
 const homeBirds = (fly) => streetSVG() + LESSONS.map((l, i) => { const done = save.done[i] !== undefined; return ledge(i, HX(i)) + `<g class="hb" data-l="${i}" role="button" tabindex="0" aria-label="บทที่ ${i + 1} ${l.title}">${at(HX(i), yOf(i, HX(i)), `<rect x="-46" y="-60" width="92" height="120" fill="transparent"/>${birdSVG(i, 1, { cls: done ? (i === fly ? 'fly' : '') : 'ghost' })}`)}</g>`; }).join('');
 function home() {
   clear(); closeCard(); L = null; $('#play').hidden = true; $('#s').innerHTML = ''; $('#home').hidden = false; scrollTo(0, 0); if (location.hash) history.replaceState(null, '', location.pathname + location.search);
-  const nx = LESSONS.findIndex((_, i) => save.done[i] === undefined), n = Object.keys(save.done).length;
+  const nx = LESSONS.findIndex((_, i) => save.done[i] === undefined), n = courseDone();
   $('#home').innerHTML = `<div class="hero"><div class="in"><h1>นกเกาะสาย</h1><div><p>เรียนดนตรีจากศูนย์ สายไฟห้าเส้นคือบรรทัดห้าเส้น นกแต่ละตัวคือโน้ตจริง ใช้แค่คีย์บอร์ดหรือนิ้วจิ้มจอ</p>${nx >= 0 ? `<button class="btn go" data-main>${n ? `เรียนต่อ บทที่ ${nx + 1}` : 'เริ่มบทแรก'}<kbd>Enter</kbd></button>` : '<button class="btn go" data-main>ให้ทั้งฝูงร้องไล่กัน<kbd>Enter</kbd></button>'}</div></div>
     <svg viewBox="0 96 1200 390">${homeBirds()}</svg></div>
-    <main><ol class="list">${LESSONS.map((l, i) => `<li><button data-go="${i}"><svg viewBox="-60 -40 100 86" aria-hidden="true">${birdSVG(i, 1, { stem: false, cls: save.done[i] === undefined ? '' : '' })}</svg><div><b>${i + 1}. ${l.title}</b><span>${l.sub}</span></div><em>${save.done[i] === undefined ? '' : save.done[i] ? `ร่วง ${save.done[i]} ตัว` : 'เกาะครบ'}</em></button></li>`).join('')}</ol><footer>เสียงทั้งหมดสร้างสดในเบราว์เซอร์ ความคืบหน้าเก็บในเครื่องนี้เท่านั้น</footer></main>`;
-  $$('[data-go]').forEach((b) => (b.onclick = () => openLesson(+b.dataset.go)));
+    <main><ol class="list">${LESSONS.map((l, i) => `<li><button data-go="${i}"><svg viewBox="-60 -40 100 86" aria-hidden="true">${birdSVG(i, 1, { stem: false, cls: save.done[i] === undefined ? '' : '' })}</svg><div><b>${i + 1}. ${l.title}</b><span>${l.sub}</span></div><em>${save.done[i] === undefined ? '' : save.done[i] ? `ร่วง ${save.done[i]} ตัว` : 'เกาะครบ'}</em></button></li>`).join('')}</ol><h2 class="hh">เครื่องดนตรีในซอย</h2><p class="hp">เลือกเครื่องไหนก่อนก็ได้ แต่ละเครื่องเล่นด้วยท่าจริงของมัน ถ้าผ่านบทที่ 3 มาแล้วจะอ่านโน้ตได้สบาย</p><div class="ins">${INSTRUMENTS.map((x) => `<button data-go="${x.id}">${iconSVG(x.id)}<b>${x.title}</b><span>${x.sub}</span>${save.done[x.id] === undefined ? '' : '<em>เล่นเป็นแล้ว</em>'}</button>`).join('')}</div><footer>เสียงทั้งหมดสร้างสดในเบราว์เซอร์ ความคืบหน้าเก็บในเครื่องนี้เท่านั้น</footer></main>`;
+  $$('[data-go]').forEach((b) => (b.onclick = () => openLesson(LESSONS[b.dataset.go] ? +b.dataset.go : b.dataset.go)));
   $$('.hb').forEach((g) => { const i = +g.dataset.l; g.onclick = () => openLesson(i); g.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); openLesson(i); } }; });
   $('#home [data-main]').onclick = () => { if (nx >= 0) return openLesson(nx); const T = now() + 0.1; [0, 1, 2, 3, 4, 5, 6, 7, 6, 5, 4, 3, 2, 1, 0].forEach((s, k) => { sing(MIDI[s], T + k * 0.22, 0.3); later(() => { const b = $$('.hero .hb .b')[s]; if (!b) return; b.setAttribute('class', 'b'); b.getBoundingClientRect(); b.setAttribute('class', 'b sing'); }, 100 + k * 220); }); };
 }
@@ -218,13 +224,14 @@ addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return; const open = !$('#card').hidden, box = open ? $('#card') : L || S ? $('#play') : $('#home');
   if (e.code === 'Escape') return void home();
   if (/Enter$/.test(e.code)) { const f = document.activeElement; if (f?.matches?.('button:not([data-main])') && box.contains(f) && f.matches(':focus-visible')) return; const b = $('[data-main]', box); if (b) { e.preventDefault(); if (!e.repeat) b.click(); } return; }
+  if (!open && pad?.key) { if (e.repeat) { if (e.code === 'Space') e.preventDefault(); return; } if (pad.key(e.code, true)) { e.preventDefault(); document.activeElement?.blur?.(); down.add(e.code); return; } }
   if (e.repeat) { if (PC[e.code] || e.code === 'Space') e.preventDefault(); return; }
   if (e.code === 'Space' && !open && S?.space) { e.preventDefault(); document.activeElement?.blur?.(); return S.space(); }
   const b = $(`[data-key="${e.code}"]`, box); if (b) { e.preventDefault(); return b.click(); }
-  if (!open && PC[e.code] && $('.piano')) { e.preventDefault(); down.add(e.code); press(PC[e.code], true); }
+  if (!open && !pad && PC[e.code] && $('.piano')) { e.preventDefault(); down.add(e.code); press(PC[e.code], true); }
 });
-addEventListener('keyup', (e) => { if (down.delete(e.code)) press(PC[e.code], false); });
-addEventListener('blur', () => { down.forEach((c) => press(PC[c], false)); down.clear(); });
+addEventListener('keyup', (e) => { if (down.delete(e.code)) { if (pad) pad.key(e.code, false); else press(PC[e.code], false); } });
+addEventListener('blur', () => { down.forEach((c) => (pad ? pad.key(c, false) : press(PC[c], false))); down.clear(); });
 
 /* a friend's tune in the link */
 function start() {
